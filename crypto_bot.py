@@ -3,52 +3,12 @@ from config import token
 from telebot.async_telebot import AsyncTeleBot
 import asyncio
 import platform
+from currencies import COINS
 if platform.system() == 'windows':
     asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
 from handlers import default_handlers, currency_handlers
 
 logger = logging.getLogger(__name__)
-
-currencies = {'Bitcoin': 'BTC',
-              'Tether': 'USDT',
-              'Litecoin': 'LTC',
-              'Dogecoin': 'DOGE',
-              'Ripple': 'XRP',
-              'Dash': 'DASH',
-              'NEO': 'NEO',
-              'Monero': 'XMR',
-              'Stellar': 'XLM',
-              'Ethereum': 'ETH',
-              'Ethereum Classic': 'ETC',
-              'Zcash': 'ZEC',
-              'Bitcoin Cash': 'BCH',
-              'Cardano': 'ADA',
-              'Tron': 'TRX',
-              'Algorand': 'ALGO',
-              'Avalanche': 'AVAX',
-              'Shiba lnu': 'SHIB',
-              'Polkadot': 'DOT',
-              'Solana': 'SOL',
-              'Binance Coin': 'BNB',
-              'USDC': 'USDC',
-              'Polygon': 'MATIC',
-              'Chainlink': 'LINK',
-              'Toncoin': 'TON',
-              'Arbitrum': 'ARB',
-              'Sui': 'SUI',
-              'Hedera': 'HBAR',
-              'Dai': 'DAI',
-              'Uniswap': 'UNI',
-              'World Liberty Financial': 'WLFI',
-              'Aave': 'AAVE',
-              'Ethena': 'ENA',
-              'Pepe': 'PEPE',
-              'Aptos': 'APT',
-              'Bittensor': 'TAO',
-              'Ondo': 'ONDO',
-              'Worldcoin': 'WLD',
-              'Internet Computer': 'ICP',
-              'Cosmos': 'ATOM'}
 
 
 def create_bot():
@@ -59,9 +19,13 @@ def create_bot():
     try:
         bot = AsyncTeleBot(token)
         logger.info(f'Bot created with token.')
-        default_handlers.register(bot, currencies)
-        currency_handlers.register(bot, currencies)
+
+        labels = tuple(coin.label for coin in COINS)
+        default_handlers.register(bot, labels)
+        currency_handlers.register(bot, labels)
+
         logger.info('Registers activate.')
         return bot
+
     except Exception as e:
         logger.error(f'Exception: {e}')
