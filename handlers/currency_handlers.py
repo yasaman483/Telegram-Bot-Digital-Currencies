@@ -3,6 +3,7 @@ from config import proxy
 from telebot import asyncio_helper
 from network.get_data import get_data
 from currencies import lookup_coin
+from handlers.formatters import format_price
 
 
 asyncio_helper.proxy = proxy
@@ -45,11 +46,15 @@ def register(bot, labels: tuple[str, ...]):
 
         pair = next((item for item in data if item.get("id") == coin.id))
 
-        if pair is None or pair.get("current_price") is None:
+        if pair is None:
             await bot.reply_to(message, f"No price available for {coin.label}")
             return
 
-        price = pair["current_price"]
+        price = format_price(pair.get("current_price"))
+
+        if price is None:
+            await bot.reply_to(message, f"Price data for {coin.label} is unavailable.")
+            return
 
         result = f"💰{coin.symbol} -> ${price}"
 
