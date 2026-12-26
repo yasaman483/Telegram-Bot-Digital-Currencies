@@ -1,16 +1,28 @@
+from decimal import Decimal
+import json
+import time
+from aiohttp_socks import ProxyConnector
+import aiohttp
 import logging
 from config import URL, proxy
 from telebot import asyncio_helper
 asyncio_helper.proxy = proxy
-import aiohttp
-from aiohttp_socks import ProxyConnector
-import time
 
 fetch_time = 0
 data = None
 session = None
 
 logger = logging.getLogger(__name__)
+
+
+def decode_market_json(text: str) -> list[dict]:
+    """
+    Decode market data while preserving decimal precision.
+    :param text: The JSON string to decode.
+    :return: A list of dictionaries representing the market data.
+    """
+    return json.loads(text, parse_float=Decimal)
+
 
 async def get_data():
     """
@@ -33,12 +45,16 @@ async def get_data():
 
         async with session.get(URL) as response:
             if response.status != 200:
-                logger.error(f'Get bad response with {response.status} status.')
+                logger.error(
+                    f'Get bad response with {response.status} status.')
                 return None
-            data = await response.json()
+
+            data = await response.json(loads=decode_market_json)
+
             fetch_time = time.time()
             logger.info('Data created.')
             return data
+
     except RuntimeError as e:
         logger.error(f'Find runtime error: {e}')
     except Exception as e:
