@@ -1,11 +1,14 @@
 import telebot
 from config import proxy
 from telebot import asyncio_helper
-asyncio_helper.proxy = proxy
 from network.get_data import get_data
+from currencies import lookup_coin
 
 
-def register(bot, currencies):
+asyncio_helper.proxy = proxy
+
+
+def register(bot, labels: tuple[str, ...]):
     async def make_markup(message):
         """
         Make buttons if the message of user isn't recognize.
@@ -17,35 +20,37 @@ def register(bot, currencies):
 
     @bot.message_handler(func=lambda m: m.text == 'Back to the currencies.')
     async def back_to_the_currencies(message):
-        new_markup = telebot.types.ReplyKeyboardMarkup(row_width=4, resize_keyboard=True)
-        new_markup.add(*currencies.keys())
+        new_markup = telebot.types.ReplyKeyboardMarkup(
+            row_width=4, resize_keyboard=True)
+
+        new_markup.add(*labels)
+
         await bot.send_message(message.chat.id, 'Choose a currency:', reply_markup=new_markup)
 
     @bot.message_handler(func=lambda m: m.text != 'Back to the currencies.')
     async def response_to_message(message):
         """
-        Response to the message that user sent, try to match the message
-        with a digital currency.
-        :param message:
+        Find the selected currency and return its price.
         """
-        user_choice = message.text
-        if user_choice not in currencies.keys():
+        coin = lookup_coin(message.text)
+        if coin is None:
             await make_markup(message)
-            return None
+            return
 
-        symbol = currencies[user_choice]
         data = await get_data()
 
-        if data:
-            pairs = [pair for pair in data if symbol.lower() == pair['symbol'].lower()]
-        else:
-            await bot.reply_to(message, "Can't fetch your data, please try again later.")
-            return None
+        if data is None:
+            await bot.reply_to(message, "Can't fetch pices, please try again later.")
+            return
 
-        if not pairs:
-            await bot.reply_to(message, f'No data found for {user_choice}')
-            await make_markup(message)
-            return None
+        pair = next((item for item in data if item.get("id") == coin.id))
 
-        result = '\n'.join([f'💰{pair["symbol"].upper()} -> ${pair.get("current_price", "N/A")}'.rstrip('0').rstrip('.') for pair in pairs])
+        if pair is None or pair.get("current_price") is None:
+            await bot.reply_to(message, f"No price available for {coin.label}")
+            return
+
+        price = pair["current_price"]
+
+        result = f"💰{coin.symbol} -> ${price}"
+
         await bot.reply_to(message, result)
