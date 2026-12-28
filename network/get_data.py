@@ -1,62 +1,49 @@
-from decimal import Decimal
-import json
+from decimal import InvalidOperation
 import time
-from aiohttp_socks import ProxyConnector
+from aiohttp_socks import ProxyConnector, ProxyError
 import aiohttp
 import logging
-from config import URL, proxy
-from telebot import asyncio_helper
-asyncio_helper.proxy = proxy
+from config import COINGECKO_DEMO_KEY, proxy
+from currencies import IDS
+from network.coingecko import CoinGeckoClient
 
-fetch_time = 0
-data = None
-session = None
 
 logger = logging.getLogger(__name__)
 
+CACHE_TTL = 120
 
-def decode_market_json(text: str) -> list[dict]:
-    """
-    Decode market data while preserving decimal precision.
-    :param text: The JSON string to decode.
-    :return: A list of dictionaries representing the market data.
-    """
-    return json.loads(text, parse_float=Decimal)
+_data = None
+_expires_at = 0.0
 
 
-async def get_data():
+async def get_data() -> dict[str, dict] | None:
     """
-    Get data from Binance.
+    Return cached prices or fetch new prices
+    from CoinGecko.
     """
-    global fetch_time, data
+    global _data, _expires_at
 
-    if time.time() - fetch_time < 120 and data is not None:
-        return data
+    if _data is not None and time.monotonic() < _expires_at:
+        return _data
 
     try:
-        global session
-        if not session:
-            if proxy:
-                connector = ProxyConnector.from_url(proxy)
-            else:
-                connector = aiohttp.TCPConnector(ssl=False)
+        connector = (ProxyConnector.from_url(proxy) if proxy else None)
 
-            session = aiohttp.ClientSession(connector=connector)
+        timeout = aiohttp.ClientTimeout(total=50)
 
-        async with session.get(URL) as response:
-            if response.status != 200:
-                logger.error(
-                    f'Get bad response with {response.status} status.')
-                return None
+        async with aiohttp.ClientSession(connector=connector, timeout=timeout) as session:
+            client = CoinGeckoClient(session, COINGECKO_DEMO_KEY, IDS)
+            quotes = await client.fetch()
 
-            data = await response.json(loads=decode_market_json)
-
-            fetch_time = time.time()
-            logger.info('Data created.')
-            return data
-
-    except RuntimeError as e:
-        logger.error(f'Find runtime error: {e}')
-    except Exception as e:
-        logger.error(f'Find an error while fetching datas: {e}')
+    except aiohttp.ClientResponseError as exc:
+        logger.error("CoinGecko HTTP error: %s", exc.status)
         return None
+
+    except (aiohttp.ClientError, OSError, ProxyError, ValueError, InvalidOperation,) as exc:
+        logger.error("CoinGecko failure: %s", type(exc).__name__)
+        return None
+
+    _data = quotes
+    _expires_at = time.monotonic() + CACHE_TTL
+
+    return _data

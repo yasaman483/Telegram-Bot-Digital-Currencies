@@ -44,13 +44,13 @@ def register(bot, labels: tuple[str, ...]):
             await bot.reply_to(message, "Can't fetch pices, please try again later.")
             return
 
-        pair = next((item for item in data if item.get("id") == coin.id))
+        quote = data.get(coin.id)
 
-        if pair is None:
+        if quote is None:
             await bot.reply_to(message, f"No price available for {coin.label}")
             return
 
-        price = format_price(pair.get("current_price"))
+        price = format_price(quote.get("usd"))
 
         if price is None:
             await bot.reply_to(message, f"Price data for {coin.label} is unavailable.")
