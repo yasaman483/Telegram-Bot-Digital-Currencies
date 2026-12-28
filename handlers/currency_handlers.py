@@ -50,7 +50,7 @@ def register(bot, labels: tuple[str, ...]):
             await bot.reply_to(message, f"No price available for {coin.label}")
             return
 
-        price = format_price(quote.get("usd"))
+        price = format_price(quote.usd)
 
         if price is None:
             await bot.reply_to(message, f"Price data for {coin.label} is unavailable.")
