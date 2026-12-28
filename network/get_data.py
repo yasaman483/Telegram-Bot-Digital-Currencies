@@ -6,17 +6,18 @@ import logging
 from config import COINGECKO_DEMO_KEY, proxy
 from currencies import IDS
 from network.coingecko import CoinGeckoClient
+from models import Quote
 
 
 logger = logging.getLogger(__name__)
 
 CACHE_TTL = 120
 
-_data = None
+_data: dict[str, Quote] | None = None
 _expires_at = 0.0
 
 
-async def get_data() -> dict[str, dict] | None:
+async def get_data() -> dict[str, Quote] | None:
     """
     Return cached prices or fetch new prices
     from CoinGecko.

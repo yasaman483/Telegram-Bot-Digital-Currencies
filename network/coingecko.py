@@ -1,6 +1,11 @@
 import json
 from decimal import Decimal
 import aiohttp
+import logging
+from pydantic import ValidationError
+from models import Quote
+
+logger = logging.getLogger(__name__)
 
 PRICE_URL = "https://api.coingecko.com/api/v3/simple/price"
 
@@ -19,13 +24,40 @@ def decode_market_json(text: str) -> dict:
     return payload
 
 
+def parse_quotes(payload: dict, ids: tuple[str, ...]) -> dict[str, Quote]:
+    """"
+    Validate requested cryptocurrency quotes.
+    """
+    quotes: dict[str, Quote] = {}
+
+    for coin_id in ids:
+        if coin_id not in payload:
+            continue
+
+        try:
+            quote = Quote.model_validate(payload[coin_id])
+
+        except ValidationError as exc:
+            error = exc.errors(include_input=False)[0]
+            logger.warning("Invalid quote for %s: %s %s", coin_id,
+                           error["loc"], error["type"])
+            continue
+
+        quotes[coin_id] = quote
+
+    if not quotes:
+        raise ValueError("No valid quotes")
+
+    return quotes
+
+
 class CoinGeckoClient:
     def __init__(self, session: aiohttp.ClientSession, api_key: str, ids: tuple[str, ...]):
         self.session = session
         self.api_key = api_key
         self.ids = ids
 
-    async def fetch(self) -> dict[str, dict]:
+    async def fetch(self) -> dict[str, Quote]:
         """
         Fetch USD prices for all configured currencies.
         """
@@ -53,15 +85,4 @@ class CoinGeckoClient:
 
             payload = await response.json(loads=decode_market_json)
 
-        quotes = {}
-
-        for coin_id in self.ids:
-            row = payload.get(coin_id)
-
-            if isinstance(row, dict) and "usd" in row:
-                quotes[coin_id] = row
-
-        if not quotes:
-            raise ValueError("No matching price data")
-
-        return quotes
+        return parse_quotes(payload, self.ids)
